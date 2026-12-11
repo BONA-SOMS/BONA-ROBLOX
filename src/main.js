@@ -6,10 +6,9 @@ const editor = $('editor');
 const output = $('output');
 const scriptsKey = 'bona-roblox-scripts-v1';
 let scripts = JSON.parse(localStorage.getItem(scriptsKey) || 'null') || [
-  { id: 'main', name: 'Main.lua', code: '-- BONA Roblox local Lua workspace\nprint("Hello from BONA!")\nlocal total = 10 + 25\nprint("Total:", total)' }
+  { id: 'main', name: 'Main.lua', code: '-- BONA Roblox workspace\n-- Roblox Luau snippets can be prepared here for Studio.\nprint("Hello from BONA!")\nlocal total = 10 + 25\nprint("Total:", total)' }
 ];
 let activeId = scripts[0].id;
-let runToken = 0;
 
 function active() { return scripts.find(s => s.id === activeId) || scripts[0]; }
 function persist() { localStorage.setItem(scriptsKey, JSON.stringify(scripts)); }
@@ -31,6 +30,7 @@ function switchScript(id) {
   $('currentName').textContent = active().name;
   renderScripts();
   updateLines();
+  updateCursor();
 }
 function updateLines() {
   const count = editor.value.split('\n').length;
@@ -45,13 +45,12 @@ function log(message, kind = '') {
 }
 function clearOutput() { output.innerHTML = ''; }
 function newScript() {
-  const s = { id: String(Date.now()) + Math.random(), name: 'Script' + (scripts.length + 1) + '.lua', code: '-- New Lua script\nprint("Hello!")' };
+  const s = { id: String(Date.now()) + Math.random(), name: 'Script' + (scripts.length + 1) + '.lua', code: '-- New Roblox Luau script\nprint("Hello from BONA")' };
   scripts.push(s);
   persist();
   switchScript(s.id);
 }
 function runLua() {
-  runToken++;
   clearOutput();
   log('Starting local standard-Lua sandbox…', 'system');
   const L = lauxlib.luaL_newstate();
@@ -83,6 +82,27 @@ function runLua() {
   }
   lua.lua_close(L);
 }
+function exportScript() {
+  active().code = editor.value;
+  persist();
+  const blob = new Blob([editor.value], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = active().name.replace(/[^a-zA-Z0-9._-]/g, '_');
+  a.click();
+  URL.revokeObjectURL(url);
+  log('Exported ' + active().name, 'success');
+}
+function insertSnippet(value) {
+  const start = editor.selectionStart;
+  const end = editor.selectionEnd;
+  editor.setRangeText(value, start, end, 'end');
+  editor.focus();
+  active().code = editor.value;
+  updateLines();
+  updateCursor();
+}
 editor.addEventListener('input', () => { active().code = editor.value; updateLines(); });
 editor.addEventListener('scroll', () => { $('lineNumbers').scrollTop = editor.scrollTop; });
 editor.addEventListener('keyup', updateCursor);
@@ -94,9 +114,22 @@ function updateCursor() {
 $('newScript').onclick = $('newSide').onclick = newScript;
 $('saveBtn').onclick = () => { active().code = editor.value; persist(); log('Saved ' + active().name, 'success'); };
 $('runBtn').onclick = runLua;
-$('stopBtn').onclick = () => log('Lua runs synchronously; reload the script to stop a long-running chunk.', 'system');
 $('clearBtn').onclick = clearOutput;
+$('exportBtn').onclick = exportScript;
+$('apiBtn').onclick = () => { $('apiPanel').hidden = !$('apiPanel').hidden; };
+$('closeApi').onclick = () => { $('apiPanel').hidden = true; };
+document.querySelectorAll('.snippet').forEach(button => {
+  button.addEventListener('click', () => insertSnippet(button.dataset.insert.replace(/\\n/g, '\n')));
+});
+$('floatingBtn').onclick = () => {
+  if (window.BonaAndroid && window.BonaAndroid.enableFloatingPanel) {
+    window.BonaAndroid.enableFloatingPanel();
+  } else {
+    log('Floating companion is available in the installed Android APK, not the browser preview.', 'system');
+  }
+};
 editor.value = active().code;
 $('currentName').textContent = active().name;
 renderScripts();
 updateLines();
+updateCursor();
